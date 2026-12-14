@@ -485,7 +485,7 @@ struct GameInspector: View {
             Toggle("DLSS přes MetalFX", isOn: Binding(
                 get: { item.program.settings?.dlss ?? false },
                 set: { on in Task { await library.setGame(item, "dlss", on ? "on" : "off") } }))
-            Text("Hra pak nabídne v nastavení grafiky DLSS a místo karty NVIDIA ho spočítá Applův MetalFX: s nižším rozlišením vykreslování dostaneš víc snímků. Grafiku NVIDIA pak vidí všechny hry v prefixu. Zapnutí i vypnutí platí až po restartu Steamu (prefixu).")
+            Text("Hra pak nabídne v nastavení grafiky DLSS a místo karty NVIDIA ho spočítá Applův MetalFX: s nižším rozlišením vykreslování dostaneš víc snímků. Grafiku NVIDIA uvidí jen tahle hra. Platí od jejího dalšího spuštění.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

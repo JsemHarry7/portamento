@@ -111,7 +111,7 @@ int main(int argc, char **argv)
     check(CreateDXGIFactory2(0, &IID_IDXGIFactory4, (void **)&factory), "CreateDXGIFactory2");
     check(IDXGIFactory4_EnumAdapters1(factory, 0, &adapter), "EnumAdapters1");
     IDXGIAdapter1_GetDesc1(adapter, &ad);
-    printf("adapter: %ls\n", ad.Description);
+    printf("adapter: %ls (vendor %04x, device %04x)\n", ad.Description, ad.VendorId, ad.DeviceId);
     check(D3D12CreateDevice((IUnknown *)adapter, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&device),
           "D3D12CreateDevice");
     if (SUCCEEDED(ID3D12Device_CheckFeatureSupport(device, D3D12_FEATURE_D3D12_OPTIONS5, &options5, sizeof(options5))))

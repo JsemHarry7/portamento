@@ -41,9 +41,13 @@ mkdir -p "$(dirname "$TARBALL")"
 rm -rf "$SRC"
 mkdir -p "$SRC"
 tar -xzf "$TARBALL" -C "$SRC" sources/wine
-# Steam's web UI is black without the first; the others place a fullscreen game's
-# picture right when it doesn't fill the screen. The rest are for upstream Wine only.
-for p in kernelbase-steamwebhelper-in-process-gpu winemac-fullscreen-mask-retina winemac-client-surface-rect; do
+# Steam's web UI is black without the first; the winemac ones place a fullscreen
+# game's picture right when it doesn't fill the screen; winecoreaudio stops the
+# crackling in games that keep one period queued; ntdll gives single programs their
+# own Unix variables (DLSS for one game). The rest are for upstream Wine only.
+CX_PATCHES="kernelbase-steamwebhelper-in-process-gpu winemac-fullscreen-mask-retina winemac-client-surface-rect
+    winecoreaudio-device-buffer ntdll-app-unix-environment"
+for p in $CX_PATCHES; do
     (cd "$SRC/sources/wine" && patch -p1 --forward < "$ROOT/patches/$p.patch")
 done
 if [ -n "${PORTA_SOURCE_OUT:-}" ]; then
@@ -96,10 +100,10 @@ find "$DEST.tmp/bin" "$DEST.tmp/lib/wine/x86_64-unix" -type f | while read -r f;
     case "$f" in */bin/*) install_name_tool -add_rpath @executable_path/../lib "$f" 2>/dev/null || true;; esac
 done
 mkdir -p "$DEST.tmp/share/doc/wine"
+DOCS=()
+for p in $CX_PATCHES; do DOCS+=("$ROOT/patches/$p.patch"); done
 cp "$SRC/sources/wine/COPYING.LIB" "$SRC/sources/wine/LICENSE" "$SRC/sources/wine/AUTHORS" \
-    "$ROOT/patches/kernelbase-steamwebhelper-in-process-gpu.patch" \
-    "$ROOT/patches/winemac-fullscreen-mask-retina.patch" \
-    "$ROOT/patches/winemac-client-surface-rect.patch" "$DEST.tmp/share/doc/wine/"
+    "${DOCS[@]}" "$DEST.tmp/share/doc/wine/"
 # This Wine reaches Vulkan through the loader, which needs a manifest to find
 # MoltenVK (one of the libraries porta setup clones in).
 mkdir -p "$DEST.tmp/share/vulkan/icd.d"

@@ -1,0 +1,81 @@
+--- a/dlls/ntdll/unix/env.c	2026-12-14 15:56:59
++++ b/dlls/ntdll/unix/env.c	2026-12-14 15:56:59
+@@ -31,6 +31,7 @@
+ #include <langinfo.h>
+ #include <fcntl.h>
+ #include <stdarg.h>
++#include <stdlib.h>
+ #include <sys/types.h>
+ #include <sys/ioctl.h>
+ #include <sys/stat.h>
+@@ -1822,6 +1823,62 @@
+     wow64_params->EnvironmentSize = params->EnvironmentSize;
+     memcpy( dst, params->Environment, params->EnvironmentSize );
+     return wow64_params;
++}
++
++
++/*************************************************************************
++ *		set_app_unix_environment
++ *
++ * Sets the values of HKCU\Software\Wine\AppDefaults\app.exe\Environment in
++ * the process's Unix environment, where Unix libraries such as D3DMetal read
++ * their settings. A program started by another (a game started by Steam)
++ * otherwise only has the variables its parent had.
++ */
++static void set_app_unix_environment(void)
++{
++    static const WCHAR environmentW[] = {'\\','E','n','v','i','r','o','n','m','e','n','t',0};
++    WCHAR buffer[offsetof(KEY_VALUE_FULL_INFORMATION, Name[1024]) / sizeof(WCHAR)];
++    KEY_VALUE_FULL_INFORMATION *info = (KEY_VALUE_FULL_INFORMATION *)buffer;
++    UNICODE_STRING nameW;
++    OBJECT_ATTRIBUTES attr;
++    HANDLE root, key = 0;
++    WCHAR *app_name, *path;
++    DWORD index = 0, size;
++    char name[1024], value[4096];
++    int len;
++
++    if (!main_wargv || !main_wargv[0]) return;
++    if ((app_name = ntdll_wcsrchr( main_wargv[0], '\\' ))) app_name++;
++    else app_name = main_wargv[0];
++    if (open_hkcu_key( "Software\\Wine\\AppDefaults", &root )) return;
++
++    path = malloc( (wcslen( app_name ) + ARRAY_SIZE(environmentW)) * sizeof(WCHAR) );
++    wcscpy( path, app_name );
++    wcscat( path, environmentW );
++    nameW.Buffer = path;
++    nameW.Length = wcslen( path ) * sizeof(WCHAR);
++    nameW.MaximumLength = nameW.Length + sizeof(WCHAR);
++    InitializeObjectAttributes( &attr, &nameW, 0, root, NULL );
++    /* @@ Wine registry key: HKCU\Software\Wine\AppDefaults\app.exe\Environment */
++    if (NtOpenKey( &key, KEY_READ, &attr )) key = 0;
++    NtClose( root );
++    free( path );
++    if (!key) return;
++
++    while (!NtEnumerateValueKey( key, index++, KeyValueFullInformation, buffer, sizeof(buffer), &size ))
++    {
++        if (info->Type != REG_SZ) continue;
++        len = ntdll_wcstoumbs( info->Name, info->NameLength / sizeof(WCHAR), name, sizeof(name) - 1, FALSE );
++        if (len <= 0) continue;
++        name[len] = 0;
++        len = ntdll_wcstoumbs( (WCHAR *)((char *)info + info->DataOffset), info->DataLength / sizeof(WCHAR),
++                               value, sizeof(value) - 1, FALSE );
++        if (len < 0) continue;
++        value[len] = 0;
++        TRACE( "%s=%s\n", name, value );
++        setenv( name, value, 1 );
++    }
++    NtClose( key );
+ }
+ 
+ 
+@@ -1851,6 +1908,7 @@
+ #endif
+ 
+     virtual_set_large_address_space();
++    set_app_unix_environment();
+     load_global_options( &params->ImagePathName );
+ 
+     if (wow_peb)

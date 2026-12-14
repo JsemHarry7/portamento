@@ -1,0 +1,52 @@
+--- a/dlls/winecoreaudio.drv/coreaudio.c
++++ b/dlls/winecoreaudio.drv/coreaudio.c
+@@ -719,6 +719,39 @@
+         WARN("Failed to get device ID for UID %s\n", device);
+ 
+     return id;
++}
++
++/* CoreAudio pulls rendered audio in chunks of the device's buffer size, 512
++ * frames unless something asks for less. An application that keeps one period
++ * queued, as WASAPI allows, then comes up short on every pull that finds just
++ * that period (10 ms is 441 frames at 44.1 kHz, the chunk 470 after resampling
++ * from 48 kHz) and the gap is played as silence: the audio crackles. Upstream
++ * Wine sets the buffer size to the period; half of it leaves a margin. */
++static void set_device_buffer_frames(struct coreaudio_stream *stream)
++{
++    AudioObjectPropertyAddress addr;
++    AudioValueRange range;
++    Float64 rate;
++    UInt32 size, frames;
++
++    addr.mScope = get_scope(stream->flow);
++    addr.mElement = kAudioObjectPropertyElementMain;
++
++    addr.mSelector = kAudioDevicePropertyNominalSampleRate;
++    size = sizeof(rate);
++    if(AudioObjectGetPropertyData(stream->dev_id, &addr, 0, NULL, &size, &rate) != noErr || rate <= 0)
++        return;
++    frames = muldiv(stream->period_frames, rate, stream->fmt->nSamplesPerSec) / 2;
++
++    addr.mSelector = kAudioDevicePropertyBufferFrameSizeRange;
++    size = sizeof(range);
++    if(AudioObjectGetPropertyData(stream->dev_id, &addr, 0, NULL, &size, &range) != noErr)
++        return;
++    frames = max(range.mMinimum, min(frames, range.mMaximum));
++
++    addr.mSelector = kAudioDevicePropertyBufferFrameSize;
++    if(AudioObjectSetPropertyData(stream->dev_id, &addr, 0, NULL, sizeof(frames), &frames) != noErr)
++        WARN("Couldn't set the device buffer to %u frames\n", (unsigned int)frames);
+ }
+ 
+ static NTSTATUS unix_create_stream(void *args)
+@@ -761,6 +794,9 @@
+     params->result = ca_setup_audiounit(stream->flow, stream->unit, stream->fmt, &stream->dev_desc, &stream->converter);
+     if(FAILED(params->result)) goto end;
+ 
++    if(stream->flow == eRender)
++        set_device_buffer_frames(stream);
++
+     input.inputProcRefCon = stream;
+     if(stream->flow == eCapture){
+         input.inputProc = ca_capture_cb;

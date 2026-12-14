@@ -369,15 +369,18 @@ def wine_env(name, cfg, hud=False):
         env["DXMT_CONFIG_FILE"] = DXMT_CONF[1]
         if write_dxmt_conf(name, cfg):
             env["DXMT_METALFX_SPATIAL_SWAPCHAIN"] = "1"
-    if cfg.get("gfx") == "d3dmetal" and any(s.get("dlss") for s in cfg.get("games", {}).values()):
-        env["D3DM_ENABLE_METALFX"] = "1"  # D3DMetal then shows an NVIDIA GPU and DLSS runs on MetalFX
+    if (cfg.get("gfx") == "d3dmetal" and prefix_wine(cfg) == "gptk"
+            and any(s.get("dlss") for s in cfg.get("games", {}).values())):
+        # Gcenx's Wine can't set it per program (app_environment), so here it's the prefix's
+        env["D3DM_ENABLE_METALFX"] = "1"
     env.update(cfg.get("env", {}))
     return env
 
 
 # Per-game display settings ("games" in porta.json, set with `porta game`), which
 # DXMT reads from its config file when the game starts: a section per executable.
-# DLSS is D3DMetal's, and like DXMT's MetalFX it can only be switched for the prefix.
+# DXMT's MetalFX can only be switched for the whole prefix; D3DMetal's DLSS is
+# set for the game's own programs (app_environment).
 DXMT_CONF = ("drive_c/portamento/dxmt.conf", r"C:\portamento\dxmt.conf")
 GAME_SETTINGS = {"metalfx": "d3d11.metalSpatialUpscaleFactor", "fps": "d3d11.preferredMaxFrameRate"}
 SETTING_GFX = {"metalfx": "dxmt", "fps": "dxmt", "dlss": "d3dmetal"}
@@ -468,22 +471,67 @@ def retina(name, cfg):
     return (reg_get(name, MAC_DRIVER, "RetinaMode") or '""').strip('"')[:1].lower() in ("y", "t", "1")
 
 
-def sync_registry(name, rt, env, cfg):
-    """Imports the values porta keeps that the prefix doesn't have yet, in one regedit run."""
-    missing = [(key, value, kind, data) for key, value, kind, data in prefix_registry(cfg)
-               if (reg_get(name, key, value) or "").lower() != reg_data(kind, data).lower()]
-    if not missing:
-        return
+# Variables for one program: the cx Wine's ntdll puts the values of
+# AppDefaults\<exe>\Environment in that program's Unix environment, where D3DMetal
+# reads its settings (patches/ntdll-app-unix-environment.patch). A game started
+# by Steam would otherwise only have Steam's. Other variables there are left alone.
+APP_ENV = r"HKCU\Software\Wine\AppDefaults\{exe}\Environment"
+APP_VARS = ("D3DM_ENABLE_METALFX",)
+
+
+def app_environment(name, cfg):
+    """{exe: {variable: value}} the prefix's programs should have: DLSS for the games
+    that have it on, so D3DMetal shows an NVIDIA GPU to them and nothing else."""
+    wanted = {}
+    if cfg["gfx"] != "d3dmetal" or prefix_wine(cfg) == "gptk":
+        return wanted
+    tuned = cfg.get("games", {})
+    for program in programs(name, cfg):
+        if tuned.get(game_key(program), {}).get("dlss"):
+            for exe in graphics(name, program).get("exes") or [ntpath.basename(program["exe"])]:
+                wanted.setdefault(exe.lower(), {})["D3DM_ENABLE_METALFX"] = "1"
+    return wanted
+
+
+def app_environment_changes(name, cfg):
+    """What to set or delete (data None) so the prefix's user.reg has app_environment()."""
+    try:
+        text = (prefix_dir(name) / "user.reg").read_text(errors="replace")
+    except FileNotFoundError:
+        text = ""
+    have = {}
+    for key in re.finditer(r'^\[Software\\\\Wine\\\\AppDefaults\\\\([^\]\\]+)\\\\Environment\][^\n]*\n(.*?)(?=^\[|\Z)',
+                           text, re.M | re.S):
+        for value in re.finditer(r'^"([^"]+)"="([^"]*)"', key.group(2), re.M):
+            if value.group(1) in APP_VARS:
+                have.setdefault(key.group(1).lower(), {})[value.group(1)] = value.group(2)
+    wanted = app_environment(name, cfg)
+    return [(APP_ENV.format(exe=exe), var, "REG_SZ", wanted.get(exe, {}).get(var))
+            for exe in sorted(wanted.keys() | have.keys()) for var in APP_VARS
+            if wanted.get(exe, {}).get(var) != have.get(exe, {}).get(var)]
+
+
+def import_registry(name, rt, env, changes):
+    """Sets (or with data None deletes) registry values in one regedit run."""
     hives = {"HKCU": "HKEY_CURRENT_USER", "HKLM": "HKEY_LOCAL_MACHINE"}
     lines = ["REGEDIT4"]
-    for key, value, kind, data in missing:
+    for key, value, kind, data in changes:
         hive, _, path = key.partition("\\")
-        lines += ["", f"[{hives[hive]}\\{path}]", f'"{value}"={reg_data(kind, data)}']
+        lines += ["", f"[{hives[hive]}\\{path}]", f'"{value}"=' + ("-" if data is None else reg_data(kind, data))]
     reg = prefix_dir(name) / "drive_c/portamento/registry.reg"
     reg.parent.mkdir(parents=True, exist_ok=True)
     reg.write_text("\r\n".join(lines) + "\r\n")
     subprocess.run([wine_bin(rt), "regedit", "/S", r"C:\portamento\registry.reg"], env=env, capture_output=True)
-    subprocess.run([rt / "bin/wineserver", "-w"], env=env)  # nothing that read the old values stays up
+
+
+def sync_registry(name, rt, env, cfg):
+    """Imports the values porta keeps that the prefix doesn't have yet."""
+    changes = [(key, value, kind, data) for key, value, kind, data in prefix_registry(cfg)
+               if (reg_get(name, key, value) or "").lower() != reg_data(kind, data).lower()]
+    changes += app_environment_changes(name, cfg)
+    if changes:
+        import_registry(name, rt, env, changes)
+        subprocess.run([rt / "bin/wineserver", "-w"], env=env)  # nothing that read the old values stays up
 
 
 def cmd_setup(args):
@@ -876,6 +924,9 @@ def cmd_game(args):
     if not games:
         del cfg["games"]
     save(args.name, cfg)
+    # per-program variables apply to the game's next start, Steam running or not
+    if changes := app_environment_changes(args.name, cfg):
+        import_registry(args.name, runtime(prefix_wine(cfg), cfg["gfx"]), wine_env(args.name, cfg), changes)
     after, gfx = switches(cfg), SETTING_GFX[args.key]
     if cfg["gfx"] != gfx:
         print(f"saved; it takes effect while {args.name} uses {gfx} (porta set {args.name} gfx {gfx})")

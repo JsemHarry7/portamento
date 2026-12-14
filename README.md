@@ -95,8 +95,8 @@ loading at run time). The app warns about games that only have D3D12, which
 only D3DMetal runs. `porta game` settings go into a DXMT config file in the
 prefix (`C:\portamento\dxmt.conf`) with a section per executable, so they apply
 per game even when Steam starts it; turning MetalFX on or off needs a restart of
-the prefix, as DXMT only enables it for a whole process tree. DLSS is the same:
-D3DMetal turns it on for the prefix, and then every game in it sees an NVIDIA GPU.
+the prefix, as DXMT only enables it for a whole process tree. DLSS is set for the
+game's own programs, from its next start (on Gcenx's `gptk` Wine, for the prefix).
 
 A resolution picked in a game doesn't switch the Mac's display. porta turns on
 Wine's `EmulateModeset` in every prefix: the game gets the mode it asks for, and
@@ -145,6 +145,16 @@ so it takes no extra disk space. A few things needed patches; they are in
 - **winemac-fullscreen-mask-retina**: the black bars around a fullscreen game
   whose picture doesn't fill the screen were placed in pixels where Cocoa wants
   points, so in Retina mode the bottom of the picture was cut off.
+- **winecoreaudio-device-buffer** (CrossOver's Wine): CoreAudio took sound in
+  chunks of 512 frames at 48 kHz, more than the 10 ms a game like CS2 keeps
+  queued, so every chunk that found just that came up short and the gap played as
+  silence: the sound crackled, 15 to 45 times a second. The device buffer is now
+  at most half a period. Upstream Wine sets it to the period.
+- **ntdll-app-unix-environment** (CrossOver's Wine): the values in
+  `HKCU\Software\Wine\AppDefaults\<program>.exe\Environment` go into that
+  program's Unix environment, where D3DMetal reads its settings. porta sets DLSS
+  (`D3DM_ENABLE_METALFX`) there for each of the game's programs, so only that
+  game sees an NVIDIA GPU, also when Steam starts it.
 - **winemac-client-surface-rect** (CrossOver's Wine): the game's Metal view got
   its size from a rounded DPI rather than from the exact scaled rectangle,
   leaving a white strip next to a scaled picture. Upstream Wine already does it

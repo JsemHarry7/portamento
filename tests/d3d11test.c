@@ -90,7 +90,7 @@ int main(int argc, char **argv)
     ID3D11Device_QueryInterface(device, &IID_IDXGIDevice, (void **)&dxgi_device);
     IDXGIDevice_GetAdapter(dxgi_device, &adapter);
     IDXGIAdapter_GetDesc(adapter, &ad);
-    printf("adapter: %ls\nfeature level: %#x\n", ad.Description, level);
+    printf("adapter: %ls (vendor %04x, device %04x)\nfeature level: %#x\n", ad.Description, ad.VendorId, ad.DeviceId, level);
 
     IDXGISwapChain_GetBuffer(swapchain, 0, &IID_ID3D11Texture2D, (void **)&backbuffer);
     ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)backbuffer, NULL, &rtv);
