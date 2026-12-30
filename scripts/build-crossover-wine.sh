@@ -61,7 +61,7 @@ $NICE "$SRC/sources/wine/configure" --build=x86_64-apple-darwin --enable-archs=i
     --disable-tests --disable-winebth_sys --without-x --without-gstreamer --without-cups \
     --without-krb5 --without-netapi --without-gettext --without-opencl --without-pcap \
     --without-pcsclite --without-usb --without-v4l2 --without-ffmpeg \
-    CC="clang -arch x86_64" OBJC="clang -arch x86_64" LDFLAGS="-L$LIBS" \
+    CC="clang -arch x86_64" OBJC="clang -arch x86_64" LDFLAGS="-L$LIBS -Wl,-headerpad_max_install_names" \
     FREETYPE_CFLAGS="-I/opt/homebrew/include/freetype2" FREETYPE_LIBS="-L$LIBS -lfreetype" \
     GNUTLS_CFLAGS="-I/opt/homebrew/opt/gnutls/include -I/opt/homebrew/opt/nettle/include -I/opt/homebrew/opt/libtasn1/include -I/opt/homebrew/opt/p11-kit/include/p11-kit-1" \
     GNUTLS_LIBS="-L$LIBS -lgnutls" \
