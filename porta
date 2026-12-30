@@ -93,9 +93,9 @@ VULKAN_DRIVERS = {
 RELEASES = os.environ.get("PORTA_RELEASES", "https://github.com/JsemHarry7/portamento/releases/download")
 PREBUILT = {  # name -> (script that builds it from source, version passed to it, release)
     MODS_DIR.name: ("scripts/build-wine-mods.sh", WINE_VERSION, "runtimes-4"),
-    f"wine-cx-{CX_VERSION}": ("scripts/build-crossover-wine.sh", CX_VERSION, "runtimes-4"),
+    f"wine-cx-{CX_VERSION}": ("scripts/build-crossover-wine.sh", CX_VERSION, "runtimes-5"),
     f"kosmickrisp-{KOSMICKRISP_VERSION}": ("scripts/build-kosmickrisp.sh", KOSMICKRISP_VERSION, "runtimes-3"),
-    "selftests": ("tests/build.sh", None, "runtimes-4"),  # the Windows programs `porta selftest` runs
+    "selftests": ("tests/build.sh", None, "runtimes-5"),  # the Windows programs `porta selftest` runs
 }
 STAMP = ".porta-release"
 UNSTAMPED = "runtimes-3"

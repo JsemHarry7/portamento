@@ -25,11 +25,9 @@ in its own Wine prefix. It comes in two halves:
 
 ## Install
 
-**The app:** download `Portamento-<version>.zip` from the [releases](../../releases)
-(the `app-…` ones), unzip it and move `Portamento.app` to Applications. It isn't
-signed with an Apple developer ID, so macOS refuses to open it the first time:
-open it once, then click **Open Anyway** in System Settings → Privacy & Security
-(or run `xattr -dr com.apple.quarantine /Applications/Portamento.app`). On first
+**The app:** download `Portamento-<version>.dmg` from the [releases](../../releases)
+(the `app-…` ones), open it and drag Portamento to Applications. It is signed
+with an Apple developer ID and notarized (from 0.3 on). On first
 start it downloads what it needs, with `porta` bundled inside.
 
 **Updates** come from inside the app. A release build looks for a newer `app-…`

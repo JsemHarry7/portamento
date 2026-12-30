@@ -1,5 +1,6 @@
 # Builds Portamento.app and attaches it to a draft release, to look over and
-# publish by hand. The app isn't signed with an Apple developer ID, so the
+# publish by hand. Releases are signed and notarized on a Mac that has the
+# developer ID instead (scripts/make-dmg.sh); this build isn't, so the
 # release notes say how to open it anyway.
 name: App
 
